@@ -1,0 +1,2456 @@
+{
+  "name": "Automatizacion - P1- v3.4.3 Beta - Proceso N 1 - Cierre de Sprint",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "4d5e7192-acf5-43ab-9920-274089730711",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -10560,
+        4880
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Configurá acá antes de correr\n- spreadsheetId ya viene del link que pasaste\n- jiraBaseUrl: poné tu dominio real de Atlassian\n- jiraProjectKey: 'DEV' (tablero DEV)\n- jiraEmail: el mail asociado al token nuevo\n- maxPeople: 8 personas distintas",
+        "height": 220,
+        "width": 300
+      },
+      "id": "2125cda7-3e7d-4f28-b583-13683a6e1114",
+      "name": "Nota - Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -10560,
+        2800
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ticket tachado (columna B)\nLee el formato 'strikethrough' real de la celda vía la API de Sheets. Si está tachado, se salta directo.",
+        "width": 300
+      },
+      "id": "78fdfb9b-af94-49f4-a342-923caf2bdcb7",
+      "name": "Nota - Tachados",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -9776,
+        2800
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 casos posibles (nodo Determinar Caso)\n1. sin_estimar: Jira trae 0 -> Estimacion Hs Dev=0, Observacion 'falta estimar', fila NARANJA\n2. tiempo_igual: tiempo cargado == estimación original -> Estimacion Hs Dev=0, Observacion '- cuanto le queda?', fila VERDE\n3. normal: se escribe el valor real, sin tocar Observacion ni color",
+        "height": 220,
+        "width": 340
+      },
+      "id": "59669b41-dfd7-422c-b8c4-a30adfa9e764",
+      "name": "Nota - Casos",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -7440,
+        2800
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "spreadsheetId",
+              "value": "1ePIiOYHZlWU0AUr_P5vGYn_GruVF5grLWwtPlEVRUTc",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "jiraBaseUrl",
+              "value": "https://devactiva.atlassian.net",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "jiraProjectKey",
+              "value": "DEV",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "jiraEmail",
+              "value": "manuel.contrera@devactiva.net",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "maxPeople",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "a6",
+              "name": "telegramChatId",
+              "value": "8970147138",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c641e1c7-c361-4cf4-b0c1-4308d011d7ca",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -10336,
+        4880
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Config').item.json.spreadsheetId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "0882f9bf-dbcc-4f74-9ec1-c26ffeb5bbfd",
+      "name": "Get Spreadsheet Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -9888,
+        4880
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Devuelve la lista de hojas con nombres y sheetId."
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('Config').first().json;\nconst sheets = $input.first().json.sheets || [];\nlet best = null;\nlet bestN = -1;\nlet bestId = null;\n\nfor (const s of sheets) {\n  const title = s.properties.title;\n  const m = title.match(/^Sprint\\s+(\\d+)$/i);\n  if (m) {\n    const n = parseInt(m[1], 10);\n    if (n > bestN) {\n      bestN = n;\n      best = title;\n      bestId = s.properties.sheetId;\n    }\n  }\n}\n\nif (!best) {\n  throw new Error('No se encontró ninguna hoja con formato \"Sprint N\"');\n}\n\nreturn [{ json: { ...config, sheetName: best, sheetId: bestId } }];"
+      },
+      "id": "3f0d87cc-c13f-45de-8c6a-7adbd54fef35",
+      "name": "Find Latest Sprint Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -9664,
+        4880
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $json.spreadsheetId + '?includeGridData=true&ranges=' + encodeURIComponent($json.sheetName + '!B:B') + '&fields=sheets.data.rowData.values.effectiveFormat.textFormat.strikethrough' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "ad7db0e5-4575-4b09-b5ac-7e2614949a37",
+      "name": "Get Sheet Formatting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -9440,
+        4880
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Trae solo el formato de la columna B."
+    },
+    {
+      "parameters": {
+        "jsCode": "const sheetInfo = $('Find Latest Sprint Sheet').first().json;\nconst data = $input.first().json;\nconst rowData = (data.sheets && data.sheets[0] && data.sheets[0].data && data.sheets[0].data[0].rowData) || [];\n\nconst strikethroughByRow = {};\nrowData.forEach((r, idx) => {\n  const rowNumber = idx + 1;\n  const cell = r.values && r.values[0];\n  const tachado = !!(cell && cell.effectiveFormat && cell.effectiveFormat.textFormat && cell.effectiveFormat.textFormat.strikethrough);\n  strikethroughByRow[rowNumber] = tachado;\n});\n\nreturn [{ json: { ...sheetInfo, strikethroughByRow } }];"
+      },
+      "id": "c18b2c9b-3639-42a6-aa37-8d43fa2535c1",
+      "name": "Build Strikethrough Map",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -9216,
+        4880
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "options": {}
+      },
+      "id": "837c56c3-1028-4c4d-b400-427ab161015c",
+      "name": "Read Sprint Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -8992,
+        4880
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const maxPeople = $('Config').first().json.maxPeople;\nconst sheetInfo = $('Build Strikethrough Map').first().json;\nconst sheetName = sheetInfo.sheetName;\nconst sheetId = sheetInfo.sheetId;\nconst strikethroughByRow = sheetInfo.strikethroughByRow || {};\nconst cfg = $('Config').first().json;\nconst rows = $input.all().map(i => i.json);\n\nconst distinctPeople = new Set();\nconst toProcess = [];\n\nfor (const row of rows) {\n  const ticket = row['Tkt Subtarea'];\n  const estimacionActual = row['Estimacion Hs Dev'];\n  const persona = row['Dev/Devop'];\n  const observacionActual = row['Observacion'];\n\n  if (ticket === undefined || ticket === null || ticket === '' || isNaN(Number(ticket))) continue;\n  if (strikethroughByRow[row.row_number]) continue;\n\n  const yaProcesada = estimacionActual !== undefined && estimacionActual !== null && estimacionActual !== '' && Number(estimacionActual) !== 0;\n  if (yaProcesada) continue;\n\n  if (persona && !distinctPeople.has(persona)) {\n    if (distinctPeople.size >= maxPeople) break;\n    distinctPeople.add(persona);\n  }\n\n  toProcess.push({\n    rowNumber: row.row_number,\n    ticket: Number(ticket),\n    persona,\n    observacionActual: observacionActual || '',\n    jiraBaseUrl: cfg.jiraBaseUrl,\n    jiraProjectKey: cfg.jiraProjectKey,\n    spreadsheetId: cfg.spreadsheetId,\n    sheetName,\n    sheetId\n  });\n}\n\nreturn toProcess.map(item => ({ json: item }));"
+      },
+      "id": "e3216f24-c376-4b39-9c90-2786d9859ec3",
+      "name": "Filtrar Filas y Limite de Personas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7424,
+        4304
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "a31928bf-1dfb-4dd1-929f-077eef7ca0c8",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -7200,
+        4304
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "eaaa4199-d80a-43eb-b122-2fc7deb02a51",
+      "name": "Fin",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -6976,
+        2944
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.jiraBaseUrl + '/rest/api/3/issue/' + $json.jiraProjectKey + '-' + $json.ticket + '?fields=timetracking,status,assignee' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "c060a561-aae3-4cb9-8860-1d177af58b88",
+      "name": "Get Jira Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -6976,
+        4016
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "hEGud3VODRB4T02d",
+          "name": "Credencial jira"
+        }
+      },
+      "notes": "Usuario = tu email de Atlassian, Contraseña = el API token. fields=timetracking,status trae originalEstimateSeconds, timeSpentSeconds y el estado del ticket."
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "b6200ea5-dc2f-4145-92e4-fe6d70d40ec6",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -6752,
+        3568
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst tt = (item.fields && item.fields.timetracking) || {};\nconst segundosEstimacion = tt.originalEstimateSeconds;\nconst segundosTiempoCargado = tt.timeSpentSeconds;\n\nconst horas = (segundosEstimacion !== undefined && segundosEstimacion !== null) ? Math.round((segundosEstimacion / 3600) * 100) / 100 : 0;\nconst horasCargadas = (segundosTiempoCargado !== undefined && segundosTiempoCargado !== null) ? Math.round((segundosTiempoCargado / 3600) * 100) / 100 : 0;\n\n// Estado del ticket, normalizado (sin tildes, minúsculas, sin espacios) para comparar contra varios nombres posibles\nconst statusName = (item.fields && item.fields.status && item.fields.status.name) ? item.fields.status.name : '';\nconst statusNorm = statusName.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\nconst statusNormSinEspacios = statusNorm.replace(/\\s+/g, '');\n\nconst estadosValidos = ['encurso', 'inprogress', 'tareasporhacer', 'todo', 'onhold'];\nconst estadoValido = estadosValidos.some(e => statusNormSinEspacios.includes(e));\n\n// Determina el caso\nlet caso = 'normal';\nif (horas === 0 && horasCargadas === 0) {\n  caso = 'sin_estimar';\n} else if (horas === 0 && horasCargadas > 0) {\n  caso = 'revisar_estimaciones';\n} else if (horas !== 0 && horasCargadas === horas && estadoValido) {\n  caso = 'tiempo_igual';\n}\n\nconst obsActual = (item.observacionActual || '').toString().trim();\nlet nuevaObservacion = obsActual;\nlet valorEstimacionHsDev = horas;\n\nif (caso === 'sin_estimar') {\n  valorEstimacionHsDev = 0;\n  const yaTieneAviso = obsActual.toLowerCase().includes('falta estimar');\n  if (!obsActual) {\n    nuevaObservacion = 'falta estimar';\n  } else if (!yaTieneAviso) {\n    nuevaObservacion = obsActual + ' - falta estimar';\n  }\n} else if (caso === 'revisar_estimaciones') {\n  valorEstimacionHsDev = horasCargadas;\n  const yaTieneAviso = obsActual.toLowerCase().includes('revisar las estimaciones');\n  if (!obsActual) {\n    nuevaObservacion = '- REVISAR LAS ESTIMACIONES';\n  } else if (!yaTieneAviso) {\n    nuevaObservacion = obsActual + ' - REVISAR LAS ESTIMACIONES';\n  }\n} else if (caso === 'tiempo_igual') {\n  valorEstimacionHsDev = 0;\n  const yaTieneAviso = obsActual.toLowerCase().includes('cuanto le queda');\n  if (!obsActual) {\n    nuevaObservacion = '- cuanto le queda?';\n  } else if (!yaTieneAviso) {\n    nuevaObservacion = obsActual + ' - cuanto le queda?';\n  }\n}\n\nreturn [{\n  json: {\n    rowNumber: item.rowNumber,\n    estimacionOriginalHoras: valorEstimacionHsDev,\n    spreadsheetId: item.spreadsheetId,\n    sheetName: item.sheetName,\n    sheetId: item.sheetId,\n    caso,\n    nuevaObservacion\n  }\n}];"
+      },
+      "id": "44e4338f-7810-4684-966b-ed3632b40801",
+      "name": "Extraer Estimacion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5408,
+        3760
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.caso }}",
+                    "rightValue": "sin_estimar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ $json.caso }}",
+                    "rightValue": "revisar_estimaciones",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.caso }}",
+                    "rightValue": "tiempo_igual",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "c21655c1-c8e8-49b5-b7ce-b70a8fa2252c",
+      "name": "Determinar Caso",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -5184,
+        3728
+      ],
+      "notes": "Salida 0 = sin_estimar (naranja). Salida 1 = revisar_estimaciones (celeste). Salida 2 = tiempo_igual (verde). Salida 3 (fallback/extra) = normal, sin tocar color ni Observacion."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.rowNumber }}",
+            "Estimacion Hs Dev": "={{ $json.estimacionOriginalHoras }}",
+            "Observacion": "={{ $json.nuevaObservacion }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "01bbdfb1-65b6-4c4c-af85-f33ead3f2be0",
+      "name": "Actualizar Fila (Sin Estimar)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4960,
+        3520
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Determinar Caso').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { repeatCell: { range: { sheetId: $('Determinar Caso').first().json.sheetId, startRowIndex: $('Determinar Caso').first().json.rowNumber - 1, endRowIndex: $('Determinar Caso').first().json.rowNumber, startColumnIndex: 1, endColumnIndex: 6 }, cell: { userEnteredFormat: { backgroundColor: {\"red\": 1, \"green\": 0.6, \"blue\": 0} } }, fields: 'userEnteredFormat.backgroundColor' } } ] }) }}",
+        "options": {}
+      },
+      "id": "f02992fe-c6dd-4b86-8748-23cc4550edc0",
+      "name": "Pintar Fila Naranja",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -4736,
+        3520
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Pinta columnas B a F (endColumnIndex 8)."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.rowNumber }}",
+            "Estimacion Hs Dev": "={{ $json.estimacionOriginalHoras }}",
+            "Observacion": "={{ $json.nuevaObservacion }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "1b3f8c51-4499-4a00-a6f7-b1243bb7f705",
+      "name": "Actualizar Fila (Tiempo Igual)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4960,
+        3904
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Determinar Caso').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { repeatCell: { range: { sheetId: $('Determinar Caso').first().json.sheetId, startRowIndex: $('Determinar Caso').first().json.rowNumber - 1, endRowIndex: $('Determinar Caso').first().json.rowNumber, startColumnIndex: 1, endColumnIndex: 6 }, cell: { userEnteredFormat: { backgroundColor: {\"red\": 0.2, \"green\": 0.8, \"blue\": 0.2} } }, fields: 'userEnteredFormat.backgroundColor' } } ] }) }}",
+        "options": {}
+      },
+      "id": "28396b44-1c23-4893-baf1-7b45dd869e41",
+      "name": "Pintar Fila Verde",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -4736,
+        3904
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Mismo mecanismo que el naranja (columnas B a F), pero color verde."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.rowNumber }}",
+            "Estimacion Hs Dev": "={{ $json.estimacionOriginalHoras }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "1375808d-d81b-40bc-82dc-76b15c200092",
+      "name": "Actualizar Fila (Con Estimacion)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4960,
+        4096
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Caso normal: no toca Observacion ni color."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.rowNumber }}",
+            "Estimacion Hs Dev": "={{ $json.estimacionOriginalHoras }}",
+            "Observacion": "={{ $json.nuevaObservacion }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "ea770454-88cf-4bfe-9873-96c9ab41eb02",
+      "name": "Actualizar Fila (Revisar Estimaciones)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4960,
+        3712
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Determinar Caso').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { repeatCell: { range: { sheetId: $('Determinar Caso').first().json.sheetId, startRowIndex: $('Determinar Caso').first().json.rowNumber - 1, endRowIndex: $('Determinar Caso').first().json.rowNumber, startColumnIndex: 1, endColumnIndex: 6 }, cell: { userEnteredFormat: { backgroundColor: {\"red\": 0.6, \"green\": 0.8, \"blue\": 0.95} } }, fields: 'userEnteredFormat.backgroundColor' } } ] }) }}",
+        "options": {}
+      },
+      "id": "005a0bd7-1be8-4fbe-bd1c-da83b700ab6d",
+      "name": "Pintar Fila Celeste",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -4736,
+        3712
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Pinta columnas B a F, color celeste."
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegramChatId }}",
+        "text": "=🚀 {{$now}} - Comenzo el proceso de actualizacion de \"Cierre de Sprint - Planilla Pre Planinng\" para los tkts que fueron agregados con valores en cero.\nPlanilla: {{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $json.spreadsheetId}}\nTablero de Jira : {{  $json.jiraProjectKey }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "480b7853-a872-4a23-9887-26340f5df88d",
+      "name": "Telegram - Inicio",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -10112,
+        4880
+      ],
+      "webhookId": "0b09862c-dec0-4f84-ba03-3caa32714e95",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Credencial: en n8n creá una credencial 'Telegram API' con el Access Token que te da @BotFather. chatId: el ID numérico del chat/grupo/canal donde querés recibir el aviso (podés sacarlo hablándole al bot @userinfobot, o mandando un mensaje al bot y consultando https://api.telegram.org/bot<TOKEN>/getUpdates)."
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.telegramChatId }}",
+        "text": "=✅ {{$now}} - Finalizo el proceso de actualizacion de \"Cierre de Sprint - Planilla Pre Planning\" para los tkts que fueron agregados con valores en cero.\nTotal de filas procesadas: {{ $json.totalProcesados }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "858975b4-bce5-4a74-bc4a-102b0976775f",
+      "name": "Telegram - Fin",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -6528,
+        2944
+      ],
+      "webhookId": "677a1703-d3bc-4663-94ca-c636ff3774ef",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Misma credencial 'Telegram Bot' que el nodo de inicio."
+    },
+    {
+      "parameters": {
+        "content": "## Telegram - cómo configurarlo\n1. Hablale a @BotFather en Telegram -> /newbot -> te da un Access Token.\n2. En n8n, credencial nueva tipo 'Telegram API', pegá ese token.\n3. Para el chatId: agregá el bot a tu chat/grupo, mandale un mensaje, y consultá https://api.telegram.org/bot<TOKEN>/getUpdates para ver el chat.id.\n4. Poné ese chatId en el campo 'telegramChatId' del nodo Config.",
+        "height": 220,
+        "width": 340
+      },
+      "id": "63dabeea-6511-4b91-92ea-997cb342aef7",
+      "name": "Nota - Telegram",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -10288,
+        3392
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const total = $input.all().length;\nreturn [{ json: { totalProcesados: total } }];"
+      },
+      "id": "c1c3bdcd-edcc-484b-bb03-f95b805f9c6b",
+      "name": "Resumir Total",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6752,
+        2944
+      ],
+      "notes": "Reduce todos los items que salieron del loop a un único item con el total, para que Telegram mande un solo mensaje."
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nconst normalizar = (s) => {\n  let r = (s || '').toString().trim().toLowerCase();\n  r = r.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n  r = r.replace(/[._]+/g, ' ');\n  r = r.replace(/\\s+/g, ' ').trim();\n  return r;\n};\n\nconst assigneeActual = (item.fields && item.fields.assignee && item.fields.assignee.displayName) ? item.fields.assignee.displayName : null;\nconst personaEnPlanilla = item.persona || null;\n\nconst cambioDev = !!assigneeActual && normalizar(assigneeActual) !== normalizar(personaEnPlanilla);\n\nreturn [{\n  json: {\n    ...item,\n    cambioDev,\n    devNuevo: assigneeActual\n  }\n}];"
+      },
+      "id": "694bf168-277c-44a3-a399-870bf0e9ea44",
+      "name": "Detectar Cambio De Dev",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6528,
+        3568
+      ],
+      "notes": "Compara el assignee actual de Jira contra Dev/Devop de la fila. Si difieren, dispara la rama de mover fila."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.cambioDev }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "21783688-f4bc-4472-a04c-1ef7b65c9c4d",
+      "name": "¿Cambió De Dev?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -6304,
+        3568
+      ],
+      "notes": "true = el assignee de Jira ya no coincide con Dev/Devop -> intenta mover la fila. false = sigue el flujo normal de estimación."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "options": {}
+      },
+      "id": "5be74e6b-43ff-49e3-8f65-7fdbf338f005",
+      "name": "Leer Filas Actuales (Movimiento)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -6080,
+        3312
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "maxTries": 5,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Lectura fresca (no la de al principio del flujo) para evitar posiciones desactualizadas si ya se movieron otras filas en esta misma corrida."
+    },
+    {
+      "parameters": {
+        "jsCode": "const eventData = $('¿Cambió De Dev?').first().json;\nconst rows = $input.all().map(i => i.json);\n\nconst normalizar = (s) => {\n  let r = (s || '').toString().trim().toLowerCase();\n  r = r.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n  r = r.replace(/[._]+/g, ' ');\n  r = r.replace(/\\s+/g, ' ').trim();\n  return r;\n};\n\nconst devNuevoNorm = normalizar(eventData.devNuevo);\n\nlet devNuevoLastRow = null;\nfor (const r of rows) {\n  if (normalizar(r['Dev/Devop']) === devNuevoNorm) {\n    if (devNuevoLastRow === null || r.row_number > devNuevoLastRow) {\n      devNuevoLastRow = r.row_number;\n    }\n  }\n}\n\nconst reconocido = devNuevoLastRow !== null;\n\nif (!reconocido) {\n  return [{ json: { ...eventData, moverFila: false } }];\n}\n\nconst oldRowNumber = eventData.rowNumber;\nconst devNuevoLastRowAjustado = devNuevoLastRow > oldRowNumber ? devNuevoLastRow - 1 : devNuevoLastRow;\nconst insertIndex = devNuevoLastRowAjustado - 1;\nconst newRowNumber = insertIndex + 1;\n\n// Recalculamos la estimación con los mismos datos frescos de Jira (misma lógica que\n// \"Extraer Estimacion\"), en vez de arrastrar el valor viejo que tenía la fila.\nconst tt = (eventData.fields && eventData.fields.timetracking) || {};\nconst segundosEstimacion = tt.originalEstimateSeconds;\nconst segundosTiempoCargado = tt.timeSpentSeconds;\nconst horas = (segundosEstimacion !== undefined && segundosEstimacion !== null) ? Math.round((segundosEstimacion / 3600) * 100) / 100 : 0;\nconst horasCargadas = (segundosTiempoCargado !== undefined && segundosTiempoCargado !== null) ? Math.round((segundosTiempoCargado / 3600) * 100) / 100 : 0;\n\nconst statusName = (eventData.fields && eventData.fields.status && eventData.fields.status.name) ? eventData.fields.status.name : '';\nconst statusNorm = statusName.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\nconst statusNormSinEspacios = statusNorm.replace(/\\s+/g, '');\nconst estadosValidos = ['encurso', 'inprogress', 'tareasporhacer', 'todo', 'onhold'];\nconst estadoValido = estadosValidos.some(e => statusNormSinEspacios.includes(e));\n\nlet caso = 'normal';\nif (horas === 0 && horasCargadas === 0) {\n  caso = 'sin_estimar';\n} else if (horas === 0 && horasCargadas > 0) {\n  caso = 'revisar_estimaciones';\n} else if (horas !== 0 && horasCargadas === horas && estadoValido) {\n  caso = 'tiempo_igual';\n}\n\nconst obsActual = (eventData.observacionActual || '').toString().trim();\nlet nuevaObservacion = obsActual;\nlet valorEstimacionHsDev = horas;\n\nif (caso === 'sin_estimar') {\n  valorEstimacionHsDev = 0;\n  const yaTieneAviso = obsActual.toLowerCase().includes('falta estimar');\n  if (!obsActual) {\n    nuevaObservacion = 'falta estimar';\n  } else if (!yaTieneAviso) {\n    nuevaObservacion = obsActual + ' - falta estimar';\n  }\n} else if (caso === 'revisar_estimaciones') {\n  valorEstimacionHsDev = horasCargadas;\n  const yaTieneAviso = obsActual.toLowerCase().includes('revisar las estimaciones');\n  if (!obsActual) {\n    nuevaObservacion = '- REVISAR LAS ESTIMACIONES';\n  } else if (!yaTieneAviso) {\n    nuevaObservacion = obsActual + ' - REVISAR LAS ESTIMACIONES';\n  }\n} else if (caso === 'tiempo_igual') {\n  valorEstimacionHsDev = 0;\n  const yaTieneAviso = obsActual.toLowerCase().includes('cuanto le queda');\n  if (!obsActual) {\n    nuevaObservacion = '- cuanto le queda?';\n  } else if (!yaTieneAviso) {\n    nuevaObservacion = obsActual + ' - cuanto le queda?';\n  }\n}\n\nreturn [{\n  json: {\n    ...eventData,\n    moverFila: true,\n    oldRowNumber,\n    insertIndex,\n    newRowNumber,\n    valorEstimacionHsDev,\n    valorObservacion: nuevaObservacion\n  }\n}];"
+      },
+      "id": "c3392935-9fe2-491f-9339-a44cf70945e4",
+      "name": "Analizar Movimiento De Dev",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5856,
+        3312
+      ],
+      "notes": "Si el dev nuevo no está reconocido en la planilla, moverFila=false y cae de nuevo al flujo normal de estimación."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.moverFila }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a8c0fef0-77f0-4d74-bc24-ee86a2a98cb1",
+      "name": "¿Mover Fila?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -5632,
+        3312
+      ],
+      "notes": "false (dev no reconocido) -> vuelve al flujo normal de estimación, como si no hubiera cambiado de dev."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Analizar Movimiento De Dev').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { deleteDimension: { range: { sheetId: $('Analizar Movimiento De Dev').first().json.sheetId, dimension: 'ROWS', startIndex: $('Analizar Movimiento De Dev').first().json.oldRowNumber - 1, endIndex: $('Analizar Movimiento De Dev').first().json.oldRowNumber } } } ] }) }}",
+        "options": {}
+      },
+      "id": "1afb35ef-c89f-4f15-8879-f18e0dab278b",
+      "name": "Eliminar Fila Anterior (Cambio Dev)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -5408,
+        3312
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Analizar Movimiento De Dev').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { insertDimension: { range: { sheetId: $('Analizar Movimiento De Dev').first().json.sheetId, dimension: 'ROWS', startIndex: $('Analizar Movimiento De Dev').first().json.insertIndex, endIndex: $('Analizar Movimiento De Dev').first().json.insertIndex + 1 }, inheritFromBefore: true } } ] }) }}",
+        "options": {}
+      },
+      "id": "559b5188-f3b8-41d9-b74d-e5f609fc1979",
+      "name": "Insertar Fila Nueva (Cambio Dev)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -5184,
+        3312
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Analizar Movimiento De Dev').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Analizar Movimiento De Dev').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $('Analizar Movimiento De Dev').first().json.newRowNumber }}",
+            "Tkt Subtarea": "={{ $('Analizar Movimiento De Dev').first().json.ticket }}",
+            "Dev/Devop": "={{ $('Analizar Movimiento De Dev').first().json.devNuevo }}",
+            "Estimacion Hs Dev": "={{ $('Analizar Movimiento De Dev').first().json.valorEstimacionHsDev }}",
+            "Observacion": "={{ $('Analizar Movimiento De Dev').first().json.valorObservacion }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "e878b5e7-263d-4ed9-a628-c3d78db0b846",
+      "name": "Actualizar Datos Fila Nueva (Cambio Dev)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4960,
+        3312
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Analizar Movimiento De Dev').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { repeatCell: { range: { sheetId: $('Analizar Movimiento De Dev').first().json.sheetId, startRowIndex: $('Analizar Movimiento De Dev').first().json.newRowNumber - 1, endRowIndex: $('Analizar Movimiento De Dev').first().json.newRowNumber, startColumnIndex: 1, endColumnIndex: 6 }, cell: { userEnteredFormat: { backgroundColor: { red: 0.7, green: 0.5, blue: 0.9 } } }, fields: 'userEnteredFormat.backgroundColor' } } ] }) }}",
+        "options": {}
+      },
+      "id": "f4e29d10-d10d-47a5-868a-3d01d963ed03",
+      "name": "Pintar Fila Violeta (Cambio Dev)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -4736,
+        3312
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.telegramChatId }}",
+        "text": "=🟪 {{$now}} - *Cambio de desarrollador*\nTicket {{ $('Analizar Movimiento De Dev').first().json.ticket }} movido de *{{ $('Analizar Movimiento De Dev').first().json.persona }}* a *{{ $('Analizar Movimiento De Dev').first().json.devNuevo }}*.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "19df0e6f-b28a-48d4-af5b-0c68f0ad5e3c",
+      "name": "Telegram - Cambio De Dev",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -4512,
+        3648
+      ],
+      "webhookId": "e0caaf53-efc8-4ecf-a5d7-198332e12662",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Notificación extra por cada movimiento de dev detectado. Si no la querés, borrá este nodo y conectá 'Pintar Fila Violeta (Cambio Dev)' directo a 'Loop Over Items'."
+    },
+    {
+      "parameters": {
+        "content": "## Detección de cambio de desarrollador\nAntes de calcular la estimación, se compara el assignee actual de Jira contra Dev/Devop de la fila.\n- Coincide -> sigue normal.\n- Difiere y el dev nuevo está reconocido en la planilla -> mueve la fila (borra + inserta en el bloque del dev nuevo), pinta violeta, avisa por Telegram.\n- Difiere pero el dev nuevo NO está reconocido -> sigue normal, no mueve nada.",
+        "height": 240,
+        "width": 380
+      },
+      "id": "2857130f-68bd-47d8-926c-2b2c482e98d7",
+      "name": "Nota - Cambio De Dev",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -7696,
+        2640
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Find Latest Sprint Sheet').first().json.sheetName }}"
+        },
+        "options": {}
+      },
+      "id": "edfa274f-ebd6-4523-b5e7-8f3126997bf6",
+      "name": "Leer Hoja Completa (Hs Efectivas)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -6080,
+        2944
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Lectura fresca de TODA la hoja (no solo del rango de tickets), porque el bloque de Equipo/HS Estimadas/Fecha desde-hasta puede estar en cualquier parte."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\n\nconst normalizar = (s) => {\n  let r = (s || '').toString().trim().toLowerCase();\n  r = r.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n  r = r.replace(/[._]+/g, ' ');\n  r = r.replace(/\\s+/g, ' ').trim();\n  return r;\n};\n\n// --- Buscar Fecha desde / Fecha hasta por CONTENIDO, no por coordenada fija ---\n// (esto es necesario porque insertar/borrar filas en otras partes de la hoja corre\n// la posición de este bloque, así que buscamos el texto del header y tomamos el\n// valor de la fila inmediatamente siguiente, en la misma columna).\nfunction buscarValorDebajoDeHeader(textoHeader) {\n  for (const row of rows) {\n    for (const [key, val] of Object.entries(row)) {\n      if (typeof val === 'string' && val.trim().toLowerCase() === textoHeader.toLowerCase()) {\n        const filaSiguiente = rows.find(r => r.row_number === row.row_number + 1);\n        return filaSiguiente ? filaSiguiente[key] : null;\n      }\n    }\n  }\n  return null;\n}\n\nconst fechaDesde = buscarValorDebajoDeHeader('Fecha desde');\nconst fechaHasta = buscarValorDebajoDeHeader('Fecha hasta');\n\nif (!fechaDesde || !fechaHasta) {\n  throw new Error('No se encontró el bloque \"Fecha desde\" / \"Fecha hasta\" en la hoja. Revisá que el texto sea EXACTO (sin espacios extra, mismas mayúsculas) y que el valor esté en la fila inmediatamente debajo del header.');\n}\n\n// --- Agrupar tickets por persona (columna Dev/Devop), excluyendo tachados ---\nconst strikethroughByRow = $('Build Strikethrough Map').first().json.strikethroughByRow || {};\n\nconst ticketsPorPersona = {}; // devNorm -> { nombre, tickets: [] }\n\nfor (const row of rows) {\n  const ticket = row['Tkt Subtarea'];\n  const persona = row['Dev/Devop'];\n\n  if (ticket === undefined || ticket === null || ticket === '' || isNaN(Number(ticket))) continue;\n  if (!persona) continue;\n  if (strikethroughByRow[row.row_number]) continue; // excluir tachados\n\n  const key = normalizar(persona);\n  if (!ticketsPorPersona[key]) {\n    ticketsPorPersona[key] = { nombre: persona, tickets: [] };\n  }\n  ticketsPorPersona[key].tickets.push(Number(ticket));\n}\n\n// --- Ubicar las filas resumen: la tablita resumen reutiliza la columna 'Tkt Subtarea'\n// para guardar el nombre de la persona (en vez de un número de ticket), igual que\n// vimos con 'Sprint 38'/'Alejandro Arrúa'. Por eso NO es numérico en esas filas.\nconst resultado = [];\n\nfor (const row of rows) {\n  const posibleNombre = row['Tkt Subtarea'];\n  if (posibleNombre === undefined || posibleNombre === null || posibleNombre === '') continue;\n  if (!isNaN(Number(posibleNombre))) continue; // es un ticket real, no un nombre -> no es fila resumen\n\n  const key = normalizar(posibleNombre);\n  const grupo = ticketsPorPersona[key];\n  if (!grupo || grupo.tickets.length === 0) continue; // no matchea con ningún dev con tickets sin tachar\n\n  resultado.push({\n    devNombre: grupo.nombre,\n    ticketNumbers: grupo.tickets,\n    jiraKeys: grupo.tickets.join('\\n'),\n    housrs: row['Estimacion Hs Dev'], // en esta fila resumen, esta clave contiene 'HS Estimadas'\n    fechaDesde,\n    fechaHasta,\n    summaryRowNumber: row.row_number,\n    spreadsheetId: $('Config').first().json.spreadsheetId,\n    sheetName: $('Find Latest Sprint Sheet').first().json.sheetName,\n    jiraBaseUrl: $('Config').first().json.jiraBaseUrl,\n    jiraProjectKey: $('Config').first().json.jiraProjectKey\n  });\n}\n\nif (resultado.length === 0) {\n  const personasConTickets = Object.values(ticketsPorPersona).map(g => g.nombre);\n  const filasConEquipo = rows.filter(r => r['Equipo'] && r['Equipo'].toString().trim() !== '').map(r => ({ row_number: r.row_number, equipo: r['Equipo'] }));\n  throw new Error(\n    'No se encontró ninguna persona para procesar en la Fase 2. ' +\n    'Personas con tickets sin tachar (Dev/Devop): [' + personasConTickets.join(', ') + ']. ' +\n    'Filas con \"Equipo\" cargado: ' + JSON.stringify(filasConEquipo) + '. ' +\n    'Revisá que los nombres coincidan entre ambas columnas.'\n  );\n}\n\nreturn resultado.map(item => ({ json: item }));"
+      },
+      "id": "0e3d32d4-7528-4058-93c9-1bdefc1a8a0e",
+      "name": "Agrupar Tickets Por Persona",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5856,
+        2944
+      ],
+      "notes": "Une: tickets por Dev/Devop (sin tachados) + fila resumen por Equipo + fechas del bloque Fecha desde/hasta. Un item de salida por cada persona con tickets."
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "9843fbf8-5b36-47e5-8653-940f51174895",
+      "name": "Loop Por Persona (Hs Efectivas)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -5632,
+        2944
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "75df8d67-efe8-4d58-9429-209cdda75df9",
+      "name": "Fin Fase 2",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -5408,
+        2832
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Loop Por Persona (Hs Efectivas)').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Loop Por Persona (Hs Efectivas)').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $('Loop Por Persona (Hs Efectivas)').first().json.summaryRowNumber }}",
+            "Dev/Devop": "={{ $json.totalActualHours }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "78156a07-3215-4b0f-8d5f-784a4ef01d68",
+      "name": "Actualizar Hs Efectivas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4960,
+        3024
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "OJO: se escribe en la clave 'Dev/Devop', que en la fila resumen (no en las filas de tickets normales) representa la columna 'Hs Efectivas'. Es intencional, no un error -- confirmado con datos reales de la hoja."
+    },
+    {
+      "parameters": {
+        "content": "## FASE 2: Hs Efectivas por persona\nCorre DESPUÉS de la fase de estimación. Agrupa TODOS los tickets de cada persona en el sprint actual (sin contar tachados), llama al flujo 'Calculo de horas' por cada una, y escribe el resultado en la columna 'Hs Efectivas' de la fila resumen (donde 'Equipo' tiene el nombre de esa persona).\n\nLas fechas 'Fecha desde'/'Fecha hasta' se buscan por CONTENIDO (no por coordenada fija), para no romperse si se insertan/borran filas en otro lado de la hoja.",
+        "height": 260,
+        "width": 400
+      },
+      "id": "2b7fe17c-7a2a-419b-b1df-d879cf75d768",
+      "name": "Nota - Fase 2 Hs Efectivas",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -6128,
+        2672
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.jiraBaseUrl + '/rest/api/3/search/jql?jql=' + encodeURIComponent('project = ' + $json.jiraProjectKey + ' AND issuekey in (' + $json.ticketNumbers.map(n => $json.jiraProjectKey + '-' + n).join(',') + ')') + '&fields=timeoriginalestimate,worklog&maxResults=100' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "f4ef984c-1843-42ca-997b-82308a670161",
+      "name": "Consultar Tickets En Jira (Hs Efectivas)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -5408,
+        3024
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "hEGud3VODRB4T02d",
+          "name": "Credencial jira"
+        }
+      },
+      "notes": "Misma credencial Basic Auth que 'Get Jira Issue'. OJO: maxResults=100 -- si alguna persona tiene más de 100 tickets sin tachar en el sprint, hay que paginar (avisame si es tu caso). Actualizado a /rest/api/3/search/jql (Atlassian eliminó el endpoint viejo /rest/api/3/search, código 410). Si en el futuro alguna persona tiene más de 100 tickets, va a hacer falta paginar con nextPageToken en vez de startAt."
+    },
+    {
+      "parameters": {
+        "jsCode": "const eventData = $('Loop Por Persona (Hs Efectivas)').first().json;\nconst response = $input.first().json;\nconst issues = response.issues || [];\n\n// Las fechas vienen como texto \"DD-M-AA\" (ej: \"13-7-26\" = 13 de julio de 2026).\n// new Date(...) directo interpreta mal este formato, así que lo parseamos a mano.\nfunction parseFechaDDMYY(str) {\n  const partes = (str || '').toString().trim().split('-').map(p => parseInt(p, 10));\n  let [dia, mes, anio] = partes;\n  if (anio < 100) anio += 2000;\n  return new Date(anio, mes - 1, dia);\n}\n\nconst fromDate = parseFechaDDMYY(eventData.fechaDesde);\nconst toDate = parseFechaDDMYY(eventData.fechaHasta);\ntoDate.setHours(23, 59, 59, 999);\n\nlet totalActualSeconds = 0;\nlet totalEstimatedSeconds = 0;\n\nfor (const issue of issues) {\n  const fields = issue.fields || {};\n  totalEstimatedSeconds += fields.timeoriginalestimate || 0;\n\n  const worklogs = (fields.worklog && fields.worklog.worklogs) || [];\n  for (const wl of worklogs) {\n    const started = new Date(wl.started);\n    if (started >= fromDate && started <= toDate) {\n      totalActualSeconds += wl.timeSpentSeconds || 0;\n    }\n  }\n}\n\nconst totalActualHours = Math.round((totalActualSeconds / 3600) * 100) / 100;\nconst totalEstimatedHoursJira = Math.round((totalEstimatedSeconds / 3600) * 100) / 100;\n\nreturn [{\n  json: {\n    ...eventData,\n    totalActualHours,\n    totalEstimatedHoursJira\n  }\n}];"
+      },
+      "id": "e9420e54-e09a-4f24-b82d-f27ef607e74e",
+      "name": "Calcular Horas Efectivas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5184,
+        3024
+      ],
+      "notes": "Misma lógica que tenía el flujo 'Calculo de horas' (suma worklogs dentro del rango de fechas). Ya no depende de llamar a ese workflow por separado."
+    },
+    {
+      "parameters": {
+        "jsCode": "const total = $input.all().length;\nreturn [{ json: { totalPersonasFase2: total } }];"
+      },
+      "id": "9b24c186-4a68-4e9d-8fe6-0ed080aa3f76",
+      "name": "Resumir Fase 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5184,
+        2832
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.telegramChatId }}",
+        "text": "=✅ {{$now}} - Terminó la *Fase 2 (Hs Efectivas)*.\nPersonas procesadas: {{ $json.totalPersonasFase2 }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "e1cb5e4a-914c-4329-8202-93baffe6db7e",
+      "name": "Telegram - Fin Fase 2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -4960,
+        2832
+      ],
+      "webhookId": "e33ec03e-a340-4958-9433-544b6948a712",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.telegramChatId }}",
+        "text": "=🚀 {{$now}} - Arrancó la *Fase 2 (Hs Efectivas)*.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "5f620030-c829-40a3-abc8-0965e060d326",
+      "name": "Telegram - Inicio Fase 2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -6304,
+        2944
+      ],
+      "webhookId": "f480df3f-ecce-4c4d-a07a-2194d1ef83f6",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst strikethroughByRow = $('Build Strikethrough Map').first().json.strikethroughByRow || {};\nconst cfg = $('Config').first().json;\nconst sheetInfo = $('Find Latest Sprint Sheet').first().json;\n\n// Modelo en memoria de qué desarrollador tiene cada fila, para no tener que\n// releer la hoja completa cada vez que detectemos y simulemos un movimiento.\nconst staticData = $getWorkflowStaticData('global');\nstaticData.fase0Modelo = rows\n  .filter(r => r['Dev/Devop'])\n  .map(r => ({ row_number: r.row_number, dev: r['Dev/Devop'] }));\n\nconst toProcess = [];\n\nfor (const row of rows) {\n  const ticket = row['Tkt Subtarea'];\n  const persona = row['Dev/Devop'];\n\n  if (ticket === undefined || ticket === null || ticket === '' || isNaN(Number(ticket))) continue;\n  if (strikethroughByRow[row.row_number]) continue;\n  if (!persona) continue;\n\n  toProcess.push({\n    rowNumber: row.row_number,\n    ticket: Number(ticket),\n    persona,\n    estimacionActual: row['Estimacion Hs Dev'],\n    observacionActual: row['Observacion'] || '',\n    jiraBaseUrl: cfg.jiraBaseUrl,\n    jiraProjectKey: cfg.jiraProjectKey,\n    spreadsheetId: cfg.spreadsheetId,\n    sheetName: sheetInfo.sheetName,\n    sheetId: sheetInfo.sheetId\n  });\n}\n\nreturn toProcess.map(item => ({ json: item }));"
+      },
+      "id": "a3f9c16c-74e2-4132-8c56-9526cfd61791",
+      "name": "Preparar Lista Fase 0",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -8768,
+        4880
+      ],
+      "notes": "TODOS los tickets no tachados del sprint (con o sin estimación), no solo el subconjunto de 8 personas."
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "c34e05c0-7404-4022-83ea-790a096f7ffe",
+      "name": "Loop Todos Los Tickets (Fase 0)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -8544,
+        4880
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1ac603b3-41ee-40ab-bf10-6c2b497e75d1",
+      "name": "Fin Fase 0",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -8320,
+        4304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.jiraBaseUrl + '/rest/api/3/issue/' + $json.jiraProjectKey + '-' + $json.ticket + '?fields=assignee' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "5114448a-27f0-445d-a013-f107987e3104",
+      "name": "Get Jira Assignee (Fase 0)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -8320,
+        4656
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "hEGud3VODRB4T02d",
+          "name": "Credencial jira"
+        }
+      },
+      "notes": "Solo pide 'assignee' (más liviano) porque acá no recalculamos estimación, solo detectamos y movemos."
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nconst normalizar = (s) => {\n  let r = (s || '').toString().trim().toLowerCase();\n  r = r.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n  r = r.replace(/[._]+/g, ' ');\n  r = r.replace(/\\s+/g, ' ').trim();\n  return r;\n};\n\nconst assigneeActual = (item.fields && item.fields.assignee && item.fields.assignee.displayName) ? item.fields.assignee.displayName : null;\nconst cambioDev = !!assigneeActual && normalizar(assigneeActual) !== normalizar(item.persona);\n\nreturn [{ json: { ...item, cambioDev, devNuevo: assigneeActual } }];"
+      },
+      "id": "12499a1b-5e23-48a6-b0b5-e63a7b57e060",
+      "name": "Detectar Cambio De Dev (Fase 0)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7872,
+        4736
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.cambioDev }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "016d0000-024d-47e5-9182-d5a0732e32d4",
+      "name": "¿Cambió De Dev? (Fase 0)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -7648,
+        4816
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const eventData = $input.first().json;\nconst staticData = $getWorkflowStaticData('global');\nconst modelo = staticData.fase0Modelo || [];\n\nconst normalizar = (s) => {\n  let r = (s || '').toString().trim().toLowerCase();\n  r = r.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n  r = r.replace(/[._]+/g, ' ');\n  r = r.replace(/\\s+/g, ' ').trim();\n  return r;\n};\n\nconst devNuevoNorm = normalizar(eventData.devNuevo);\n\nlet devNuevoLastRow = null;\nfor (const entry of modelo) {\n  if (normalizar(entry.dev) === devNuevoNorm) {\n    if (devNuevoLastRow === null || entry.row_number > devNuevoLastRow) {\n      devNuevoLastRow = entry.row_number;\n    }\n  }\n}\n\nconst reconocido = devNuevoLastRow !== null;\n\nif (!reconocido) {\n  return [{ json: { ...eventData, moverFila: false } }];\n}\n\nconst oldRowNumber = eventData.rowNumber;\nconst devNuevoLastRowAjustado = devNuevoLastRow > oldRowNumber ? devNuevoLastRow - 1 : devNuevoLastRow;\nconst insertIndex = devNuevoLastRowAjustado - 1;\nconst newRowNumber = insertIndex + 1;\n\n// Actualizamos el modelo en memoria para reflejar el movimiento, SIN volver a leer la hoja:\n// Paso A (borrar oldRowNumber): todo lo que estaba más abajo se corre 1 hacia arriba.\nlet nuevoModelo = modelo.filter(e => e.row_number !== oldRowNumber);\nnuevoModelo = nuevoModelo.map(e => e.row_number > oldRowNumber ? { ...e, row_number: e.row_number - 1 } : e);\n\n// Paso B (insertar en newRowNumber): todo lo que está en esa posición o después se corre 1 hacia abajo.\nnuevoModelo = nuevoModelo.map(e => e.row_number >= newRowNumber ? { ...e, row_number: e.row_number + 1 } : e);\nnuevoModelo.push({ row_number: newRowNumber, dev: eventData.devNuevo });\n\nstaticData.fase0Modelo = nuevoModelo;\n\nreturn [{\n  json: {\n    ...eventData,\n    moverFila: true,\n    oldRowNumber,\n    insertIndex,\n    newRowNumber,\n    valorEstimacionHsDev: eventData.estimacionActual,\n    valorObservacion: eventData.observacionActual\n  }\n}];"
+      },
+      "id": "2936a950-c622-4a6a-a581-52e32d824b3e",
+      "name": "Analizar Movimiento (Fase 0)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7424,
+        4816
+      ],
+      "notes": "Ya no lee la hoja: usa el modelo en memoria (staticData) que se actualiza a sí mismo con cada movimiento simulado."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.moverFila }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4559eefd-4c18-4bc7-a6a4-89aa8b71ce3b",
+      "name": "¿Mover Fila? (Fase 0)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -7200,
+        4816
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Analizar Movimiento (Fase 0)').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { deleteDimension: { range: { sheetId: $('Analizar Movimiento (Fase 0)').first().json.sheetId, dimension: 'ROWS', startIndex: $('Analizar Movimiento (Fase 0)').first().json.oldRowNumber - 1, endIndex: $('Analizar Movimiento (Fase 0)').first().json.oldRowNumber } } } ] }) }}",
+        "options": {}
+      },
+      "id": "0b7791e3-4980-4caa-928f-9f60570d1e1c",
+      "name": "Eliminar Fila Anterior (Fase 0)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -6976,
+        4816
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Analizar Movimiento (Fase 0)').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { insertDimension: { range: { sheetId: $('Analizar Movimiento (Fase 0)').first().json.sheetId, dimension: 'ROWS', startIndex: $('Analizar Movimiento (Fase 0)').first().json.insertIndex, endIndex: $('Analizar Movimiento (Fase 0)').first().json.insertIndex + 1 }, inheritFromBefore: true } } ] }) }}",
+        "options": {}
+      },
+      "id": "7d7eb3da-f958-4a3c-b26b-70d1bcb60499",
+      "name": "Insertar Fila Nueva (Fase 0)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -6752,
+        4816
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Analizar Movimiento (Fase 0)').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Analizar Movimiento (Fase 0)').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $('Analizar Movimiento (Fase 0)').first().json.newRowNumber }}",
+            "Tkt Subtarea": "={{ $('Analizar Movimiento (Fase 0)').first().json.ticket }}",
+            "Dev/Devop": "={{ $('Analizar Movimiento (Fase 0)').first().json.devNuevo }}",
+            "Estimacion Hs Dev": "={{ $('Analizar Movimiento (Fase 0)').first().json.valorEstimacionHsDev }}",
+            "Observacion": "={{ $('Analizar Movimiento (Fase 0)').first().json.valorObservacion }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "61a1311f-ddd2-479b-a34b-c90cb90b12b1",
+      "name": "Actualizar Datos Fila Nueva (Fase 0)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -6528,
+        4816
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Analizar Movimiento (Fase 0)').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { repeatCell: { range: { sheetId: $('Analizar Movimiento (Fase 0)').first().json.sheetId, startRowIndex: $('Analizar Movimiento (Fase 0)').first().json.newRowNumber - 1, endRowIndex: $('Analizar Movimiento (Fase 0)').first().json.newRowNumber, startColumnIndex: 1, endColumnIndex: 6 }, cell: { userEnteredFormat: { backgroundColor: { red: 0.7, green: 0.5, blue: 0.9 } } }, fields: 'userEnteredFormat.backgroundColor' } } ] }) }}",
+        "options": {}
+      },
+      "id": "2e392956-9bf6-42b8-a0cd-3b3d103f63d8",
+      "name": "Pintar Fila Violeta (Fase 0)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -6304,
+        4816
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const total = $input.all().length;\nreturn [{ json: { totalRevisadosFase0: total } }];"
+      },
+      "id": "c206cdf3-4dc5-43f9-b476-21977cfe63a8",
+      "name": "Resumir Fase 0",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -8096,
+        4304
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.telegramChatId }}",
+        "text": "=✅ {{$now}} - Terminó la *Fase 0*.\nTickets revisados: {{ $json.totalRevisadosFase0 }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "0d6b9c52-1a74-478d-a1cd-59417d496e31",
+      "name": "Telegram - Fin Fase 0",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -7872,
+        4304
+      ],
+      "webhookId": "ea3dcd82-7a34-464a-b46d-b6a6a07166d4",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Find Latest Sprint Sheet').first().json.sheetName }}"
+        },
+        "options": {}
+      },
+      "id": "3aece2b1-8e50-48dd-a5bb-11b125073305",
+      "name": "Read Sprint Rows (Post Fase 0)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -7648,
+        4304
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 20000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Relectura fresca después de la Fase 0, porque puede haber movido filas antes de que arranque la Fase 1."
+    },
+    {
+      "parameters": {
+        "content": "## FASE 0: Reasignaciones en TODOS los tickets\nCorre antes de la Fase 1. Revisa TODOS los tickets no tachados del sprint (tengan o no estimación cargada). Si detecta cambio de dev y el nuevo dev está reconocido en la planilla, mueve la fila CON el valor que ya tenía (sin recalcular) y pinta violeta. Si queda en 0, la Fase 1 lo procesa después.",
+        "height": 220,
+        "width": 380
+      },
+      "id": "976a7f16-5178-4207-b125-c82056d01a2c",
+      "name": "Nota - Fase 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -8784,
+        3264
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "1a2042c1-15fc-49b6-a3e4-c1c7d25385db",
+      "name": "Merge (Fase 0)",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -8096,
+        4736
+      ],
+      "notes": "Reúne la respuesta de Jira (assignee) con los datos originales del ticket (rowNumber, persona, spreadsheetId, sheetName, sheetId), que el nodo HTTP anterior pisa por completo."
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.telegramChatId }}",
+        "text": "=🟪 {{$now}} - *Reasignación detectada (Fase 0)*\nTicket {{ $('Analizar Movimiento (Fase 0)').first().json.ticket }} movido de *{{ $('Analizar Movimiento (Fase 0)').first().json.persona }}* a *{{ $('Analizar Movimiento (Fase 0)').first().json.devNuevo }}*.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "7e9e574e-e4a3-4506-b99b-34001cebcb2c",
+      "name": "Telegram - Cambio De Dev (Fase 0)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -6080,
+        4896
+      ],
+      "webhookId": "05d05b57-cdde-4605-9345-3e2b5bdfbee1",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Único aviso de cambio de dev que realmente se dispara ahora, ya que Fase 0 resuelve las reasignaciones antes de que la Fase 1 llegue a mirarlas."
+    },
+    {
+      "parameters": {
+        "amount": 4
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -6272,
+        3360
+      ],
+      "id": "21301be1-6822-4a17-95fd-9058c3d4066c",
+      "name": "Wait",
+      "webhookId": "03e1f7d8-5ec2-4c68-b00f-ec44314954d7"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Inicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Spreadsheet Metadata": {
+      "main": [
+        [
+          {
+            "node": "Find Latest Sprint Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Latest Sprint Sheet": {
+      "main": [
+        [
+          {
+            "node": "Get Sheet Formatting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sheet Formatting": {
+      "main": [
+        [
+          {
+            "node": "Build Strikethrough Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Strikethrough Map": {
+      "main": [
+        [
+          {
+            "node": "Read Sprint Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sprint Rows": {
+      "main": [
+        [
+          {
+            "node": "Preparar Lista Fase 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Filas y Limite de Personas": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Fin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Jira Issue",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get Jira Issue": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Detectar Cambio De Dev",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Estimacion": {
+      "main": [
+        [
+          {
+            "node": "Determinar Caso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determinar Caso": {
+      "main": [
+        [
+          {
+            "node": "Actualizar Fila (Sin Estimar)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Actualizar Fila (Revisar Estimaciones)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Actualizar Fila (Tiempo Igual)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Actualizar Fila (Con Estimacion)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Fila (Sin Estimar)": {
+      "main": [
+        [
+          {
+            "node": "Pintar Fila Naranja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pintar Fila Naranja": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Fila (Tiempo Igual)": {
+      "main": [
+        [
+          {
+            "node": "Pintar Fila Verde",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pintar Fila Verde": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Fila (Con Estimacion)": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Fila (Revisar Estimaciones)": {
+      "main": [
+        [
+          {
+            "node": "Pintar Fila Celeste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pintar Fila Celeste": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Inicio": {
+      "main": [
+        [
+          {
+            "node": "Get Spreadsheet Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fin": {
+      "main": [
+        [
+          {
+            "node": "Resumir Total",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir Total": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Fin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar Cambio De Dev": {
+      "main": [
+        [
+          {
+            "node": "¿Cambió De Dev?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Cambió De Dev?": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extraer Estimacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Filas Actuales (Movimiento)": {
+      "main": [
+        [
+          {
+            "node": "Analizar Movimiento De Dev",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizar Movimiento De Dev": {
+      "main": [
+        [
+          {
+            "node": "¿Mover Fila?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Mover Fila?": {
+      "main": [
+        [
+          {
+            "node": "Eliminar Fila Anterior (Cambio Dev)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extraer Estimacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eliminar Fila Anterior (Cambio Dev)": {
+      "main": [
+        [
+          {
+            "node": "Insertar Fila Nueva (Cambio Dev)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insertar Fila Nueva (Cambio Dev)": {
+      "main": [
+        [
+          {
+            "node": "Actualizar Datos Fila Nueva (Cambio Dev)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Datos Fila Nueva (Cambio Dev)": {
+      "main": [
+        [
+          {
+            "node": "Pintar Fila Violeta (Cambio Dev)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pintar Fila Violeta (Cambio Dev)": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Cambio De Dev",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Cambio De Dev": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Fin": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Inicio Fase 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Hoja Completa (Hs Efectivas)": {
+      "main": [
+        [
+          {
+            "node": "Agrupar Tickets Por Persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agrupar Tickets Por Persona": {
+      "main": [
+        [
+          {
+            "node": "Loop Por Persona (Hs Efectivas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Por Persona (Hs Efectivas)": {
+      "main": [
+        [
+          {
+            "node": "Fin Fase 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar Tickets En Jira (Hs Efectivas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Hs Efectivas": {
+      "main": [
+        [
+          {
+            "node": "Loop Por Persona (Hs Efectivas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Tickets En Jira (Hs Efectivas)": {
+      "main": [
+        [
+          {
+            "node": "Calcular Horas Efectivas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular Horas Efectivas": {
+      "main": [
+        [
+          {
+            "node": "Actualizar Hs Efectivas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fin Fase 2": {
+      "main": [
+        [
+          {
+            "node": "Resumir Fase 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir Fase 2": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Fin Fase 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Inicio Fase 2": {
+      "main": [
+        [
+          {
+            "node": "Leer Hoja Completa (Hs Efectivas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Lista Fase 0": {
+      "main": [
+        [
+          {
+            "node": "Loop Todos Los Tickets (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Todos Los Tickets (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Fin Fase 0",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Jira Assignee (Fase 0)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge (Fase 0)",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get Jira Assignee (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Merge (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar Cambio De Dev (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "¿Cambió De Dev? (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Cambió De Dev? (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Analizar Movimiento (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Todos Los Tickets (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizar Movimiento (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "¿Mover Fila? (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Mover Fila? (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Eliminar Fila Anterior (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Todos Los Tickets (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eliminar Fila Anterior (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Insertar Fila Nueva (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insertar Fila Nueva (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Actualizar Datos Fila Nueva (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Datos Fila Nueva (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Pintar Fila Violeta (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pintar Fila Violeta (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Cambio De Dev (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Cambio De Dev (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Loop Todos Los Tickets (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fin Fase 0": {
+      "main": [
+        [
+          {
+            "node": "Resumir Fase 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir Fase 0": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Fin Fase 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Fin Fase 0": {
+      "main": [
+        [
+          {
+            "node": "Read Sprint Rows (Post Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sprint Rows (Post Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Filas y Limite de Personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge (Fase 0)": {
+      "main": [
+        [
+          {
+            "node": "Detectar Cambio De Dev (Fase 0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Leer Filas Actuales (Movimiento)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "0a3c3dd0-b6ee-47dc-88dc-d2b4b10f0d49",
+  "meta": {
+    "instanceId": "719b199b72606d4753ea14f288e7fe42b1452de6e4e2a63857a1088f948c027c"
+  },
+  "nodeGroups": [],
+  "id": "SAviQ0ZuWYQkOttu",
+  "tags": []
+}
