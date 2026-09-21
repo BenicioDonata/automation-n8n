@@ -1,0 +1,965 @@
+{
+  "name": "Automatizacion - P2- v1.2.2 Beta - Proceso N 2 - Nuevo Sprint",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ea42f587-58dc-4e30-a311-34b5eaa3fa25",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Configurá acá antes de correr\n- spreadsheetId: el mismo documento\n- jiraBaseUrl / jiraProjectKey / jiraEmail\n- telegramChatId\n\nEste flujo:\n1. Duplica la última hoja 'Sprint N' -> 'Sprint N+1'\n2. Recorre los tickets de la hoja NUEVA\n3. Si el estado es Finalizado/Code Review/In QA/Pre-RTD -> tacha, pinta rojo, pone el estado en Observacion\n4. Si el estado es Tareas por hacer/To Do/En curso/In Progress -> calcula horas restantes (Estimación Original - Tiempo cargado) en 'Estimacion Hs Dev'\n5. Notifica por Telegram al arrancar y al terminar",
+        "height": 320,
+        "width": 360
+      },
+      "id": "07e8c2f9-8fcd-49de-b7e2-da643c62c182",
+      "name": "Nota - Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        16,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "spreadsheetId",
+              "value": "1ePIiOYHZlWU0AUr_P5vGYn_GruVF5grLWwtPlEVRUTc",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "jiraBaseUrl",
+              "value": "https://devactiva.atlassian.net",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "jiraProjectKey",
+              "value": "DEV",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "jiraEmail",
+              "value": "manuel.contrera@devactiva.net",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "telegramChatId",
+              "value": "8970147138",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c1fd40b6-07e0-4553-af3a-758ad80bc5d4",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegramChatId }}",
+        "text": "🚀 Comenzo el proceso automatizado de preparar la planilla del nuevo sprint.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "e0603547-1c68-4822-9486-3ebe185c4e7e",
+      "name": "Telegram - Inicio",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        432
+      ],
+      "webhookId": "a3176a36-528f-4740-b295-b4b31ac4a03a",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Misma credencial 'Telegram Bot' que el otro flujo."
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Config').item.json.spreadsheetId  }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "dced4310-36b0-4d8e-9815-21d414fb9250",
+      "name": "Get Spreadsheet Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        784,
+        272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('Config').first().json;\nconst sheets = $input.first().json.sheets || [];\nlet best = null;\nlet bestN = -1;\nlet bestSheetId = null;\n\nfor (const s of sheets) {\n  const title = s.properties.title;\n  const m = title.match(/^Sprint\\s+(\\d+)$/i);\n  if (m) {\n    const n = parseInt(m[1], 10);\n    if (n > bestN) {\n      bestN = n;\n      best = title;\n      bestSheetId = s.properties.sheetId;\n    }\n  }\n}\n\nif (!best) {\n  throw new Error('No se encontró ninguna hoja con formato \"Sprint N\"');\n}\n\nconst nuevoNumero = bestN + 1;\nconst nuevoNombre = 'Sprint ' + nuevoNumero;\n\nreturn [{ json: { ...config, sourceSheetId: bestSheetId, sourceSheetName: best, newSheetName: nuevoNombre } }];"
+      },
+      "id": "ceb2d29e-c889-41b2-bbd4-6ffa27e17583",
+      "name": "Find Latest Sprint Sheet And New Name",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { duplicateSheet: { sourceSheetId: $json.sourceSheetId, newSheetName: $json.newSheetName } } ] }) }}",
+        "options": {}
+      },
+      "id": "ff2cdb73-c50e-4104-8f4c-6ec7cc631830",
+      "name": "Duplicar Hoja",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1312,
+        272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Duplica la hoja origen dentro del MISMO spreadsheet con el nuevo nombre calculado (ej Sprint 44)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const info = $('Find Latest Sprint Sheet And New Name').first().json;\nconst resp = $input.first().json;\nconst nuevaHoja = resp.replies && resp.replies[0] && resp.replies[0].duplicateSheet && resp.replies[0].duplicateSheet.properties;\n\nif (!nuevaHoja) {\n  throw new Error('No se pudo leer la hoja duplicada en la respuesta de Sheets API');\n}\n\nreturn [{\n  json: {\n    ...info,\n    newSheetId: nuevaHoja.sheetId,\n    newSheetName: nuevaHoja.title\n  }\n}];"
+      },
+      "id": "a01cf38d-4aab-48f3-8747-bab07fe6bf1c",
+      "name": "Extraer Nueva Hoja",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $json.spreadsheetId + '?includeGridData=true&ranges=' + encodeURIComponent($json.newSheetName + '!B:B') + '&fields=sheets.data.rowData.values.effectiveFormat.textFormat.strikethrough' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "dba90c0e-a0d8-4b6d-ba57-fc28f377b839",
+      "name": "Get New Sheet Formatting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1824,
+        272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Como la hoja se duplicó, puede heredar tachados ya existentes de la hoja anterior."
+    },
+    {
+      "parameters": {
+        "jsCode": "const sheetInfo = $('Extraer Nueva Hoja').first().json;\nconst data = $input.first().json;\nconst rowData = (data.sheets && data.sheets[0] && data.sheets[0].data && data.sheets[0].data[0].rowData) || [];\n\nconst strikethroughByRow = {};\nrowData.forEach((r, idx) => {\n  const rowNumber = idx + 1;\n  const cell = r.values && r.values[0];\n  const tachado = !!(cell && cell.effectiveFormat && cell.effectiveFormat.textFormat && cell.effectiveFormat.textFormat.strikethrough);\n  strikethroughByRow[rowNumber] = tachado;\n});\n\nreturn [{ json: { ...sheetInfo, strikethroughByRow } }];"
+      },
+      "id": "7be435d3-8fb1-40a4-bb86-1771e5985a36",
+      "name": "Build Strikethrough Map (Nueva Hoja)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.newSheetName }}"
+        },
+        "options": {}
+      },
+      "id": "60b56d40-9fd8-40e2-8bd9-bc80310c73c3",
+      "name": "Read New Sheet Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2352,
+        272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const sheetInfo = $('Build Strikethrough Map (Nueva Hoja)').first().json;\nconst rows = $input.all().map(i => i.json);\n\nconst toProcess = [];\n\nfor (const row of rows) {\n  const ticket = row['Tkt Subtarea'];\n  const observacionActual = row['Observacion'];\n\n  // Descarta filas que no son tickets reales\n  if (ticket === undefined || ticket === null || ticket === '' || isNaN(Number(ticket))) continue;\n\n  // Ya tachado en la hoja nueva (heredado de la hoja original) -> ya cerrado, no reprocesar\n  if (sheetInfo.strikethroughByRow[row.row_number]) continue;\n\n  toProcess.push({\n    rowNumber: row.row_number,\n    ticket: Number(ticket),\n    observacionActual: observacionActual || '',\n    jiraBaseUrl: sheetInfo.jiraBaseUrl,\n    jiraProjectKey: sheetInfo.jiraProjectKey,\n    spreadsheetId: sheetInfo.spreadsheetId,\n    sheetName: sheetInfo.newSheetName,\n    sheetId: sheetInfo.newSheetId\n  });\n}\n\nreturn toProcess.map(item => ({ json: item }));"
+      },
+      "id": "a9bcfafe-9df6-47c6-a0d1-f07e8bc8b6ab",
+      "name": "Filtrar Tickets Para Procesar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2608,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "185c1503-8af5-4db3-9b44-3ec8f932e26c",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2864,
+        272
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "74ff19b8-ed9b-4024-b67c-c06ff762b8c0",
+      "name": "Fin",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.jiraBaseUrl + '/rest/api/3/issue/' + $json.jiraProjectKey + '-' + $json.ticket + '?fields=timetracking,status' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "8545b028-6c23-43cd-bb02-2bea26b11a02",
+      "name": "Get Jira Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        432
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "hEGud3VODRB4T02d",
+          "name": "Credencial jira"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Misma credencial Basic Auth (Usuario=email, Password=token) del otro flujo. Se agregó 'Never Error' para que un 404 no corte el flujo; si al importar ves que igual corta, activá manualmente Options > Response > Never Error en este nodo."
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "966225cd-8962-482c-ac73-06a1fbf00e88",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        3392,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\n// Si Get Jira Issue no encontró el ticket (404) o no tiene permiso, la respuesta\n// no tiene 'fields' y en cambio trae 'errorMessages' (formato de error de Jira)\nconst noEncontrado = !!(item.errorMessages) || !item.fields;\n\nlet accion = 'ninguna';\nlet statusName = null;\nlet horasRestantes = null;\n\nif (noEncontrado) {\n  accion = 'no_encontrado';\n} else {\n  const tt = item.fields.timetracking || {};\n  const segundosEstimacion = tt.originalEstimateSeconds;\n  const segundosTiempoCargado = tt.timeSpentSeconds;\n\n  const horas = (segundosEstimacion !== undefined && segundosEstimacion !== null) ? Math.round((segundosEstimacion / 3600) * 100) / 100 : 0;\n  const horasCargadas = (segundosTiempoCargado !== undefined && segundosTiempoCargado !== null) ? Math.round((segundosTiempoCargado / 3600) * 100) / 100 : 0;\n\n  statusName = (item.fields.status && item.fields.status.name) ? item.fields.status.name : '';\n  const statusNorm = statusName.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n  const statusNormSinEspacios = statusNorm.replace(/[\\s\\-]+/g, '');\n\n  const estadosFinalizados = ['finalizado', 'codereview', 'inqa', 'prertd'];\n  const estadosActivos = ['tareasporhacer', 'todo', 'encurso', 'inprogress'];\n\n  const esFinalizado = estadosFinalizados.some(e => statusNormSinEspacios.includes(e));\n  const esActivo = estadosActivos.some(e => statusNormSinEspacios.includes(e));\n\n  if (esFinalizado) {\n    accion = 'eliminar_tachar';\n  } else if (esActivo) {\n    accion = 'calcular_restante';\n    horasRestantes = Math.round((horas - horasCargadas) * 100) / 100;\n  }\n}\n\nreturn [{\n  json: {\n    rowNumber: item.rowNumber,\n    spreadsheetId: item.spreadsheetId,\n    sheetName: item.sheetName,\n    sheetId: item.sheetId,\n    accion,\n    statusName,\n    horasRestantes\n  }\n}];"
+      },
+      "id": "b6b78d0f-c347-4b80-bf4b-3b23f441f083",
+      "name": "Determinar Accion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3648,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c0",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "no_encontrado",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "eliminar_tachar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "calcular_restante",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "2b934f6e-a36d-4214-b606-d49f1c5bb959",
+      "name": "Determinar Accion (Switch)",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        3904,
+        272
+      ],
+      "notes": "Salida 0 = no_encontrado (Jira devolvió 404/sin permiso -> Observacion='NO ENCONTRADO'). Salida 1 = eliminar_tachar. Salida 2 = calcular_restante. Salida 3 (fallback) = ninguna."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.rowNumber }}",
+            "Observacion": "={{ $json.statusName }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "961e7f89-520e-4b35-acd3-fbb466c43d26",
+      "name": "Actualizar Observacion (Finalizado)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4160,
+        64
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Determinar Accion (Switch)').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { repeatCell: { range: { sheetId: $('Determinar Accion (Switch)').first().json.sheetId, startRowIndex: $('Determinar Accion (Switch)').first().json.rowNumber - 1, endRowIndex: $('Determinar Accion (Switch)').first().json.rowNumber, startColumnIndex: 1, endColumnIndex: 2 }, cell: { userEnteredFormat: { textFormat: { strikethrough: true } } }, fields: 'userEnteredFormat.textFormat.strikethrough' } } ] }) }}",
+        "options": {}
+      },
+      "id": "69508689-0787-4521-97b9-16dc3dbbf274",
+      "name": "Tachar Ticket (Columna B)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4432,
+        64
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Aplica strikethrough SOLO a la celda de la columna B (el ticket)."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Determinar Accion (Switch)').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [ { repeatCell: { range: { sheetId: $('Determinar Accion (Switch)').first().json.sheetId, startRowIndex: $('Determinar Accion (Switch)').first().json.rowNumber - 1, endRowIndex: $('Determinar Accion (Switch)').first().json.rowNumber, startColumnIndex: 1, endColumnIndex: 6 }, cell: { userEnteredFormat: { backgroundColor: { red: 1, green: 0.3, blue: 0.3 } } }, fields: 'userEnteredFormat.backgroundColor' } } ] }) }}",
+        "options": {}
+      },
+      "id": "348de727-d19b-4cfc-aa11-2cef8b9cc063",
+      "name": "Pintar Fila Roja",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4688,
+        64
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Pinta columnas B a F de rojo."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.rowNumber }}",
+            "Estimacion Hs Dev": "={{ $json.horasRestantes }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "c8bc8d69-7eb6-440f-8c73-e3e097b1802f",
+      "name": "Actualizar Horas Restantes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4160,
+        272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\nconst total = items.length;\nconst errores = items.filter(i => i.accion === 'no_encontrado').length;\nreturn [{ json: { totalProcesados: total, totalErrores: errores } }];"
+      },
+      "id": "a46e07b5-03c3-4d53-ba8c-00a91b77cda3",
+      "name": "Resumir Total",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3392,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.telegramChatId }}",
+        "text": "=✅ Terminó el proceso automatizado de *Preparar Nuevo Sprint*.\nHoja nueva: {{ $('Extraer Nueva Hoja').first().json.newSheetName }}\nTickets procesados: {{ $json.totalProcesados }}\nCon errores (no encontrados en Jira): {{ $json.totalErrores }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "5579ffcb-377a-473f-8fc6-d8eaf26b0fd5",
+      "name": "Telegram - Fin",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3648,
+        112
+      ],
+      "webhookId": "38c7bcaa-37b0-4f0b-92a6-1a5c0b986e21",
+      "credentials": {
+        "telegramApi": {
+          "id": "jY0HtTI6oTSfFIJj",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.rowNumber }}",
+            "Observacion": "NO ENCONTRADO"
+          }
+        },
+        "options": {}
+      },
+      "id": "d4c1b274-9090-4eee-8ba8-e36717bb34d5",
+      "name": "Actualizar No Encontrado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4160,
+        464
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "URjBq4hkjVRmKuYR",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "El ticket no existe en Jira o no hay permiso para verlo. No se toca color ni Estimacion Hs Dev."
+    },
+    {
+      "parameters": {
+        "jsCode": "const accion = $('Determinar Accion').first().json.accion;\nreturn [{ json: { accion } }];"
+      },
+      "id": "1a20e12c-3fd0-406e-b3b5-700abd435a50",
+      "name": "Registrar Resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4944,
+        272
+      ],
+      "notes": "Punto de convergencia de todas las ramas. Guarda 'accion' para poder contar errores en el resumen final, sin importar qué haya devuelto el último nodo de cada rama."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Inicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Inicio": {
+      "main": [
+        [
+          {
+            "node": "Get Spreadsheet Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Spreadsheet Metadata": {
+      "main": [
+        [
+          {
+            "node": "Find Latest Sprint Sheet And New Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Latest Sprint Sheet And New Name": {
+      "main": [
+        [
+          {
+            "node": "Duplicar Hoja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicar Hoja": {
+      "main": [
+        [
+          {
+            "node": "Extraer Nueva Hoja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Nueva Hoja": {
+      "main": [
+        [
+          {
+            "node": "Get New Sheet Formatting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get New Sheet Formatting": {
+      "main": [
+        [
+          {
+            "node": "Build Strikethrough Map (Nueva Hoja)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Strikethrough Map (Nueva Hoja)": {
+      "main": [
+        [
+          {
+            "node": "Read New Sheet Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read New Sheet Rows": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Tickets Para Procesar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Tickets Para Procesar": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Fin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Jira Issue",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get Jira Issue": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Determinar Accion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determinar Accion": {
+      "main": [
+        [
+          {
+            "node": "Determinar Accion (Switch)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determinar Accion (Switch)": {
+      "main": [
+        [
+          {
+            "node": "Actualizar No Encontrado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Actualizar Observacion (Finalizado)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Actualizar Horas Restantes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Observacion (Finalizado)": {
+      "main": [
+        [
+          {
+            "node": "Tachar Ticket (Columna B)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tachar Ticket (Columna B)": {
+      "main": [
+        [
+          {
+            "node": "Pintar Fila Roja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pintar Fila Roja": {
+      "main": [
+        [
+          {
+            "node": "Registrar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Horas Restantes": {
+      "main": [
+        [
+          {
+            "node": "Registrar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fin": {
+      "main": [
+        [
+          {
+            "node": "Resumir Total",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir Total": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Fin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar No Encontrado": {
+      "main": [
+        [
+          {
+            "node": "Registrar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Resultado": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8927166c-4860-4403-bae8-f0568b00bff6",
+  "meta": {
+    "instanceId": "719b199b72606d4753ea14f288e7fe42b1452de6e4e2a63857a1088f948c027c"
+  },
+  "nodeGroups": [],
+  "id": "NzVoC2g7kt1JMgdp",
+  "tags": []
+}
